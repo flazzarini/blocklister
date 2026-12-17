@@ -183,3 +183,22 @@ def test_get_multilist_cidr(monkeypatch, client):
     assert result.status_code == 200
     assert result.mimetype == "text/plain"
     assert "multilist" in result.get_data().decode("utf-8")
+
+
+def test_get_list_with_deduplication(monkeypatch, client):
+    """With deduplication enabled, sequential IPs are merged into a range."""
+    import blocklister.main as main
+    from blocklister.models import Blocklistde_All
+
+    # Use a real Blocklist instance (not a MagicMock) so attribute lookups
+    # like `DEDUPE` are checked for real.
+    blocklist = Blocklistde_All("/tmp")
+    monkeypatch.setattr(
+        blocklist, "get_ips", lambda **_: ["1.1.1.1", "1.1.1.2", "1.1.1.3"])
+    monkeypatch.setattr(Blocklist, "get_class", lambda *_: blocklist)
+    monkeypatch.setattr(main, "dedupe", True)
+
+    result = client.get("/blocklistde_all")
+    assert result.status_code == 200
+    body = result.get_data().decode("utf-8")
+    assert 'add address="1.1.1.1-1.1.1.3"' in body
