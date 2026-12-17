@@ -25,7 +25,6 @@ here.
 * Hijacked - http://list.iblocklist.com/?list=usrcshglbiilevmyfhse
 * Dshield - http://list.iblocklist.com/?list=xpbqleszmajjesnzddhv
 * Spamhausdrop - https://www.spamhaus.org/drop/drop.txt
-* Spamhausedrop - https://www.spamhaus.org/drop/edrop.txt
 * Blocklistde_All - http://lists.blocklist.de/lists/all.txt
 * Blocklistde_Ssh - http://lists.blocklist.de/lists/ssh.txt
 * Blocklistde_Mail - http://lists.blocklist.de/lists/mail.txt
@@ -36,167 +35,144 @@ here.
 * Ultimate Hosts Blacklist - https://hosts.ubuntu101.co.za/ips.list
 
 
-Install
--------
+Running with Docker
+-------------------
 
-To install ``Blocklister`` on your machine make sure you have `python 2.7`_ or
-`python 3`_ with `virtualenv`_ installed. Follow
-the next few steps to get the application up and running with a dedicated user
-and behind an `Apache Webserver`_.
+``Blocklister`` is shipped as two Docker images that share a volume for the
+downloaded lists:
 
+* ``flazzarini/blocklister`` - the web application, served by `gunicorn`_ on
+  port ``8000``
+* ``flazzarini/blocklister-updater`` - a daemon that periodically downloads
+  the blocklists into ``/lists``
 
-Dependencies
+Docker Compose
+~~~~~~~~~~~~~~
+
+The easiest way to run both containers is with `Docker Compose`_. Save the
+following as ``compose.yaml``:
+
+.. code-block:: yaml
+
+    services:
+      blocklister:
+        image: flazzarini/blocklister:latest
+        ports:
+          - "8000:8000"
+        volumes:
+          - lists:/lists
+        restart: unless-stopped
+
+      updater:
+        image: flazzarini/blocklister-updater:latest
+        volumes:
+          - lists:/lists
+        restart: unless-stopped
+
+    volumes:
+      lists:
+
+Then start it with:
+
+.. code-block:: bash
+
+    docker compose up -d
+
+Once the updater has downloaded the lists (this can take a few minutes on the
+first start), open http://localhost:8000/ to see the available lists.
+
+Plain Docker
 ~~~~~~~~~~~~
 
-The dependencies listed here are meant for `Ubuntu 14.04`_.
+If you prefer not to use Compose:
 
 .. code-block:: bash
 
-    sudo apt-get install apache2 libapache2-mod-wsgi python-virtualenv
-    python-dev supervisor
+    docker volume create blocklister-lists
+    docker run -d --name blocklister-updater \
+        -v blocklister-lists:/lists \
+        flazzarini/blocklister-updater:latest
+    docker run -d --name blocklister -p 8000:8000 \
+        -v blocklister-lists:/lists \
+        flazzarini/blocklister:latest
 
 
-Setup user
-~~~~~~~~~~
+Usage
+-----
 
-In this step we are going to create an individual user for ``Blocklister`` and
-also create a folders for log files and for the `wsgi` script we are going to
-use later on in `apache`_.
-
-.. code-block:: bash
-
-    sudo useradd -c "Blocklister User" -d /var/www/blocklister -m blocklister
-    sudo install -d -m 775 -o www-data -g blocklister /var/www/blocklister/logs
-    sudo install -d -m 755 -o blocklister -g blocklister /var/www/blocklister/wsgi
-
-
-Install application
-~~~~~~~~~~~~~~~~~~~
-
-This will get you the latest version. The package hasn't been published on
-`pypi`_ yet.
-
-.. code-block:: bash
-
-    sudo -u blocklister -i
-    virtualenv env
-    ./env/bin/pip install http://www.github.com/flazzarini/archive/master.zip
-
-Configuration
-~~~~~~~~~~~~~
-
-The configuration file can be put in one of the following places
-``/etc/blocklister/blocklister.conf``, ``~/.blocklister.conf`` or
-``~/blocklister.conf``. The following options are available.
+Each list is available under its lowercase name, e.g.
+http://localhost:8000/spamhausdrop. The response is a MikroTik script which
+can be imported with ``/tool fetch`` and ``/import``. The following query
+parameters are supported:
 
 ================ ===========================================================
  Parameter        Description
 ================ ===========================================================
-store             Disk location to be used for storage
+listname          Name of the address-list on the router
+comment           Comment added to each address-list entry
+cidr              Return IPs in CIDR notation instead of ranges
+================ ===========================================================
+
+Multiple lists can be combined into one address-list with ``/multilist``,
+which is rate-limited to 10 requests per day::
+
+    http://localhost:8000/multilist?blocklists=spamhausdrop,dshield&listname=blocklist
+
+The changelog is available at ``/changelog``.
+
+
+Configuration
+-------------
+
+Both images ship with a default configuration at
+``/etc/blocklister/blocklister.conf``. To change it, mount your own file over
+it in **both** containers:
+
+.. code-block:: yaml
+
+    volumes:
+      - ./blocklister.conf:/etc/blocklister/blocklister.conf:ro
+
+The following options are available:
+
+================ ===========================================================
+ Parameter        Description
+================ ===========================================================
+store             Disk location to be used for storage (keep ``/lists/``)
 update_interval   Update interval for Updater Daemon (in seconds)
 refresh_list      Refresh lists after x days (in days)
+whitelist_ips     IPs exempt from rate limiting (one per line)
 deduplicate       Summarize sequential IPs into ranges
+log_level         Log level for blocklister itself (default ``INFO``)
 ================ ===========================================================
+
+The log level can also be set with the ``BLOCKLISTER_LOG_LEVEL`` environment
+variable, which takes precedence over the config file. Third-party libraries
+always log at ``WARNING`` or above.
 
 .. code-block:: ini
 
     [blocklister]
-    store = /tmp
+    store = /lists/
     update_interval = 120
     refresh_list = 2
+    whitelist_ips = 127.0.0.1
+        192.168.0.1
     deduplicate = true
+    log_level = INFO
 
 
-Updater Daemon
-~~~~~~~~~~~~~~
+Development
+-----------
 
-Next we will setup the ``Updater`` daemon. We are going to use `supervisor`_ for
-this. In order to do this add the following configuration file to
-``/etc/supervisor/conf.d/blocklister-updater.conf``.
-
-.. code-block:: ini
-
-    [program:blocklister-updater]
-    command=/var/www/blocklister/env/bin/blocklister-updater
-    directory=/var/www/blocklister/
-    autostart=true
-    user=blocklister
-    stderr_logfile=/var/www/blocklister/logs/updater.log
-    stderr_capture_maxbytes=2MB
-    environment=HOME="/var/www/blocklister",USER="blocklister"
-
-Next start ``supervisorctl`` and reread the configuration file and fire up
-``blocklister-updater``.
+Development uses `uv`_ and `Task`_ with Python 3.14:
 
 .. code-block:: bash
 
-    sudo supervisorctl
-    supervisor> reread
-    blocklister-updater: available
-    supervisor> update
-    blocklister-updater: added process group
-    supervisor> status
-    blocklister-updater              RUNNING    pid 9535, uptime 0:00:03
-
-
-WSGI Script
-~~~~~~~~~~~
-
-Next we are going to place the wsgi script into
-``/var/www/blocklister/wsgi/blocklister.wsgi``. This file will be needed in the
-next step to get apache up and running.
-
-.. code-block:: python
-
-    activate_this = "/var/www/blocklister/env/bin/activate_this.py"
-    execfile(activate_this, dict(__file__=activate_this))
-
-    from blocklister.main import app as application
-
-
-Apache Config
-~~~~~~~~~~~~~
-
-Now all that's left to do is to get apache up and running. First make sure that
-you have ``mod-wsgi`` enabled.
-
-.. code-block:: bash
-
-    a2enmod wsgi
-    service apache2 reload
-
-Now put the following content into
-``/etc/apache2/sites-available/blocklister.conf``.
-
-.. code-block:: xml
-
-    <VirtualHost *:80>
-        ServerAdmin blocklister@yourdomain.org
-        ServerName blocklister.yourdomain.org
-        ServerAlias blocklister
-
-        WSGIDaemonProcess blocklister user=blocklister group=blocklister threads=5
-        WSGIScriptAlias / /var/www/blocklister/wsgi/blocklister.wsgi
-
-        <Directory /var/www/blocklister>
-            WSGIProcessGroup blocklister
-            WSGIApplicationGroup %{GLOBAL}
-            Order deny,allow
-            Allow from all
-        </Directory>
-
-        # Log Files
-        LogLevel warn
-        CustomLog /var/www/blocklister/logs/access.log combined
-        ErrorLog  /var/www/blocklister/logs/error.log
-    </VirtualHost>
-
-Next enable the site and reload `apache`_, and the site should be up and running.
-
-.. code-block:: bash
-
-    sudo a2ensite blocklister
-    sudo service apache2 reload
+    task develop        # create the virtual environment
+    task test           # run the test suite
+    task run-dev        # run the Flask development server
+    task docker-build   # build both Docker images
 
 
 Issues or Requests
@@ -209,13 +185,9 @@ me`_.
 .. _iblocklist: https://www.iblocklist.com
 .. _DShield: http://feeds.dshield.org/block.txt
 .. _Joshaven Potter's blog post: http://joshaven.com/resources/tricks/mikrotik-automatically-updated-address-list
-.. _python 2.7: http://www.python.org
-.. _python 3: http://www.python.org
-.. _virtualenv: https://virtualenv.pypa.io
-.. _Apache Webserver: http://www.apache.org
-.. _apache: http://www.apache.org
-.. _Ubuntu 14.04: http://www.ubuntu.com
-.. _pypi: http://www.pypi.org
-.. _supervisor: http://www.supervisord.org
-.. _github: http://www.github.com
-.. _email me: flazzarini@gmail.com
+.. _gunicorn: https://gunicorn.org
+.. _Docker Compose: https://docs.docker.com/compose/
+.. _uv: https://docs.astral.sh/uv/
+.. _Task: https://taskfile.dev
+.. _github: https://github.com/flazzarini/blocklister/issues
+.. _email me: mailto:flazzarini@gmail.com
