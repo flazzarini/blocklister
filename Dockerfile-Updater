@@ -1,19 +1,14 @@
-FROM python:3.7-alpine
-MAINTAINER Frank Lazzarini <flazzarini@gmail.com>
+FROM python:3.14-alpine
+LABEL org.opencontainers.image.authors="Frank Lazzarini <flazzarini@gmail.com>" \
+      org.opencontainers.image.source="https://github.com/flazzarini/blocklister"
 
 ARG VERSION
-EXPOSE 8000
 ENV PKG=blocklister-${VERSION}-py3-none-any.whl
 
 COPY dist/${PKG} /tmp/
-RUN apk add \
-    python3-dev \
-    openssl
-RUN pip3 install -U pip
-RUN pip3 install /tmp/${PKG}
-RUN pip3 install gunicorn
-RUN mkdir /lists/
-RUN mkdir -p /etc/blocklister/
+RUN pip install --no-cache-dir /tmp/${PKG} \
+    && rm /tmp/${PKG} \
+    && mkdir -p /lists/ /etc/blocklister/
 COPY dockerfiles/blocklister.conf /etc/blocklister/
 
 CMD ["blocklister-updater"]
