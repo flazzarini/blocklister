@@ -2,3 +2,9 @@ dist/
 env/
 *.pyc
 *.swp
+.venv/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+.coverage
+htmlcov/

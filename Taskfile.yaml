@@ -8,16 +8,35 @@ tasks:
     env:
       UV_LINK_MODE: copy
     cmds:
-      - uv pip install -e .[test,dev]
+      - uv sync --all-extras
 
   test:
     desc: Run tests
     deps:
       - develop
     cmds:
-      - uv run pytest
+      - uv run --extra test pytest
 
   run-dev:
     desc: Run development server
     cmds:
       - uv run flask --app src/blocklister/main.py --debug run
+
+  docker-build:
+    desc: Build Docker images for blocklister and the updater
+    cmds:
+      - uv build
+      - |
+        VERSION="$(uv run --no-project python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+        docker build --build-arg VERSION="$VERSION" \
+          -t "flazzarini/blocklister:latest" \
+          -t "flazzarini/blocklister:$VERSION" \
+          -t "registry.gefoo.org/blocklister:latest" \
+          -t "registry.gefoo.org/blocklister:$VERSION" \
+          -f Dockerfile-Blocklister .
+        docker build --build-arg VERSION="$VERSION" \
+          -t "flazzarini/blocklister-updater:latest" \
+          -t "flazzarini/blocklister-updater:$VERSION" \
+          -t "registry.gefoo.org/blocklister-updater:latest" \
+          -t "registry.gefoo.org/blocklister-updater:$VERSION" \
+          -f Dockerfile-Updater .

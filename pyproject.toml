@@ -10,14 +10,15 @@ dependencies = [
   "Flask-Limiter",
   "requests",
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 authors = [
   {name = "Frank Lazzarini", email = "flazzarini@gmail.com"},
 ]
 description = "Create Mikrotik Firewall address-lists and offer them via http"
 readme = "README.rst"
 classifiers = [
-  "Programming Language :: Python"
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3.14",
 ]
 
 [project.optional-dependencies]
@@ -44,3 +45,7 @@ exclude = []
 
 [project.scripts]
 blocklister-updater = "blocklister.updater:run"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = [".git", ".venv", "env", "log"]
