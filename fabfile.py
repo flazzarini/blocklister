@@ -8,6 +8,7 @@ from netrc import netrc
 from os import listdir
 from os.path import join
 from typing import List
+import tomllib
 
 from fabric import task
 from fabric.connection import Connection
@@ -15,22 +16,25 @@ from fabric.connection import Connection
 Credentials = namedtuple('Credentials', 'username, password')
 
 
+def _project_metadata():
+    """Return the [project] table from pyproject.toml"""
+    with open("pyproject.toml", "rb") as fp:
+        return tomllib.load(fp)["project"]
+
+
 def get_package_name(conn):
     """Return package name"""
-    result = conn.run("env/bin/python setup.py --name")
-    return result.stdout.strip("\n")
+    return _project_metadata()["name"]
 
 
 def get_package_description(conn):
     """Return package description"""
-    result = conn.run("env/bin/python setup.py --description")
-    return result.stdout.strip("\n")
+    return _project_metadata()["description"]
 
 
 def get_version(conn):
     """Returns version of the package"""
-    version_output = conn.run("./env/bin/python setup.py --version")
-    return version_output.stdout.strip("\n")
+    return _project_metadata()["version"]
 
 
 def get_surrounding_years():
@@ -86,7 +90,7 @@ def verify_pip_config(conn, executed_in_ci=False):
                 print("Make sure you have %r set" % (twine_env_var))
         return
 
-    result = conn.run("cat ~/.pypirc | grep -e \"^\[pypi.gefoo.org\]$\"")
+    result = conn.run(r"grep -e '^\[pypi.gefoo.org\]$' ~/.pypirc")
     if result.exited != 0:
         raise Exception(
             "pypi.gefoo.org repository is not configured in your ~/.pypirc")
@@ -96,30 +100,26 @@ def verify_pip_config(conn, executed_in_ci=False):
 @task
 def build(conn):
     """Builds python package"""
-    conn.run("./env/bin/python setup.py clean")
-    conn.run("./env/bin/python setup.py bdist bdist_wheel")
+    conn.run("rm -rf dist/")
+    conn.run("uv build")
 
 
 @task
 def develop(conn):
     """Creates development environment"""
-    conn.run("[ -d env ] || python3 -m venv env", replace_env=False)
-    conn.run("env/bin/pip install -U pip setuptools", replace_env=False)
-    conn.run("env/bin/pip install wheel", replace_env=False)
-    conn.run("env/bin/pip install -e .[test,dev]", replace_env=False)
+    conn.run("uv sync --all-extras", replace_env=False)
 
 
 @task
 def publish(conn):
     """Publish to pyrepo"""
     verify_pip_config(conn)
-    conn.run("./env/bin/python setup.py clean")
-    conn.run("./env/bin/python setup.py bdist bdist_wheel")
-    filename = conn.run(
-        "./env/bin/python setup.py --fullname").stdout.strip("\n")
+    build(conn)
+    filename = "%s-%s" % (get_package_name(conn), get_version(conn))
 
     dist_file = "dist/%s-py3-none-any.whl" % (filename)
-    conn.run("./env/bin/twine upload -r pypi.gefoo.org %s" % dist_file)
+    conn.run(
+        "uv run --with twine twine upload -r pypi.gefoo.org %s" % dist_file)
 
 
 @task
@@ -127,19 +127,19 @@ def doc(conn):
     """Builds doc"""
     conn.run("rm -Rf doc/_build/*")
     conn.run("rm -Rf doc/api-doc/*.rst")
-    conn.run("find doc/ -name '*.rst' -exec touch {} \;")
+    conn.run(r"find doc/ -name '*.rst' -exec touch {} \;")
     conn.run(
-        "./env/bin/python ci/scripts/gen_api_doc.py --dest doc/api-doc",
+        "uv run python ci/scripts/gen_api_doc.py --dest doc/api-doc",
         pty=True)
 
     for year in get_surrounding_years():
         conn.run(
             """\
-            ./env/bin/python ci/scripts/gen_weeknr_map_doc.py \
+            uv run python ci/scripts/gen_weeknr_map_doc.py \
                 --dest doc/weektables-doc/weektable_{year}.rst \
                 --year {year}
             """.format(year=year))
-    conn.run("./env/bin/sphinx-build --color -aE doc doc/_build", pty=True)
+    conn.run("uv run --extra dev sphinx-build --color -aE doc doc/_build", pty=True)
 
 
 @task
@@ -183,7 +183,8 @@ def test(conn):
     """Run tests"""
     conn.run("[ -d .pytest_cache ] && rm -Rf .pytest_cache")
     conn.run(
-        "env/bin/pytest-watch %s/ tests/ -- --lf -vv --color yes" % (
+        "uv run --extra test pytest-watch src/%s/ tests/ "
+        "-- --lf -vv --color yes" % (
             get_package_name(conn)
         )
     )
@@ -193,14 +194,14 @@ def test(conn):
 def test_cov(conn):
     """Run tests with coverage checks"""
     conn.run(
-        "env/bin/py.test --cov=%s --cov-report=term" % get_package_name(conn))
+        "uv run --extra test pytest --cov=%s --cov-report=term" % get_package_name(conn))
 
 
 @task
 def test_covhtml(conn):
     """Run tests with coverage checks as html report"""
     conn.run(
-        "env/bin/py.test --cov=%s --cov-report=html" % get_package_name(conn))
+        "uv run --extra test pytest --cov=%s --cov-report=html" % get_package_name(conn))
 
 
 @task
@@ -271,7 +272,7 @@ def run(conn):
     package_name = get_package_name(conn)
     conn.run(
         """
-        ./env/bin/gunicorn -b 0.0.0.0 %s.main:app --reload
+        uv run --extra dev gunicorn -b 0.0.0.0 %s.main:app --reload
         """ % package_name,
         pty=True,
         replace_env=False

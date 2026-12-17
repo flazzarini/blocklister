@@ -1,4 +1,3 @@
-include requirements.txt
-include blocklister/version.txt
-include blocklister/changelog.txt
-include blocklister/templates/*.jinja2
+include README.rst
+include src/blocklister/changelog.txt
+recursive-include src/blocklister/templates *.jinja2
