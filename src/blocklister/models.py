@@ -90,8 +90,8 @@ class Blocklist:
             res = re.search(self.REGEX, line)
             if not res:
                 LOG.debug(
-                    "{} Line:{} Regular Expression mismatch {}"
-                    .format(self.filepath, line, self.__class__.__name__)
+                    "%s: regular expression mismatch for %s: %r",
+                    self.filepath, self.__class__.__name__, line.rstrip(),
                 )
                 continue
 

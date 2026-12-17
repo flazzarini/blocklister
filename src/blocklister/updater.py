@@ -6,6 +6,7 @@ from datetime import timedelta
 from blocklister.models import Blocklist
 from blocklister.config import Config
 from blocklister.exc import FetcherException
+from blocklister.log import setup_logging
 
 LOG = logging.getLogger(__name__)
 
@@ -44,12 +45,9 @@ class Updater(Thread):
 
 
 def run():
-    logging.basicConfig(level=logging.INFO)
-    REQLOG = logging.getLogger("requests")
-    URLLOG = logging.getLogger("urllib3")
-    REQLOG.setLevel(logging.WARN)
-    URLLOG.setLevel(logging.WARN)
-    u = Updater()
+    config = Config()
+    setup_logging(config)
+    u = Updater(config)
     u.run()
 
 if __name__ == "__main__":

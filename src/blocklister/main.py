@@ -7,12 +7,14 @@ from blocklister import __version__, __changelog__
 from blocklister.models import Blocklist
 from blocklister.config import Config
 from blocklister.exc import FetcherException, EmptyListError
+from blocklister.log import setup_logging
 from blocklister.summerizer import Summerizer
 
 LOG = logging.getLogger(__name__)
 app = Flask(__name__)
 limiter = Limiter(app, headers_enabled=True)
 config = Config()
+setup_logging(config)
 store = config.get('blocklister', 'store', default="/tmp")
 dedupe = config.get_boolean('blocklister', 'deduplicate', default=False)
 
@@ -168,7 +170,3 @@ def get_multiple_lists():
 if __name__ == "__main__":
     app.debug = True
     app.run()
-
-else:
-    # Setup logging
-    logging.basicConfig(level=logging.DEBUG)
