@@ -18,7 +18,6 @@ from blocklister.models import (
     Hijacked,
     Dshield,
     Spamhausdrop,
-    Spamhausedrop,
     Blocklistde_All,
     Blocklistde_Ssh,
     Blocklistde_Mail,
@@ -53,7 +52,7 @@ SIMPLE_LINE_CLASSES = [
     Blocklistde_Strongips,
 ]
 
-CIDR_CLASSES = [Spamhausdrop, Spamhausedrop]
+CIDR_CLASSES = [Spamhausdrop]
 
 
 def write_temp_file(tmp_path, content):

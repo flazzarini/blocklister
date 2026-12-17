@@ -201,11 +201,12 @@ class Dshield(Blocklist):
 class Spamhausdrop(Blocklist):
     SOURCE = "http://www.spamhaus.org/drop/drop.txt"
     REGEX = re.compile(r"^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\/\d{1,2})\s;\sSBL.*.*$")
+    # Entries are already summarised CIDR networks, which the Summerizer
+    # cannot parse (it only understands single IPs and ranges)
+    DEDUPE = False
 
-
-class Spamhausedrop(Blocklist):
-    SOURCE = "http://www.spamhaus.org/drop/edrop.txt"
-    REGEX = re.compile(r"^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\/\d{1,2})\s;\sSBL.*.*$")
+# Spamhaus EDROP was removed: Spamhaus merged it into DROP and edrop.txt
+# no longer contains any entries.
 
 
 class Blocklistde_All(Blocklist):
