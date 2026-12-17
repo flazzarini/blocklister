@@ -1,5 +1,5 @@
-from importlib.resources import read_text
+from importlib.resources import files
 
 
 def get_changelog():
-    return read_text(__name__, "changelog.txt", encoding="ascii")
+    return files(__package__).joinpath("changelog.txt").read_text(encoding="ascii")
